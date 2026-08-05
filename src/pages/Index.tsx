@@ -1,4 +1,4 @@
-import { RacingGame } from '@/components/game/RacingGame';
+import { RacingGame } from "@/components/game/RacingGame";
 
 const Index = () => {
   return <RacingGame />;
