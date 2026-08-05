@@ -5,7 +5,19 @@ export interface BarrierStyle {
   height: number;
 }
 
+/**
+ * Drives the procedural palette and roof shapes of roadside buildings.
+ * Defaults to "european" when omitted.
+ */
+export type ArchitecturalStyle = "european" | "japanese";
+
 export interface TrackDefinition {
+  /**
+   * Stable data key. Persisted as `leaderboard.track_id` and inside the
+   * `drift-buddy-ghost-<identifier>` localStorage key, so renaming one orphans
+   * existing records. `displayName` is the label to change instead — that is why
+   * the two intentionally differ on some tracks.
+   */
   identifier: TrackIdentifier;
   displayName: string;
   description: string;
@@ -14,6 +26,7 @@ export interface TrackDefinition {
   trackWidth: number;
   samplePointCount: number;
   barrierStyle?: BarrierStyle;
+  architecturalStyle?: ArchitecturalStyle;
 }
 
 export interface MountainData {
@@ -21,6 +34,11 @@ export interface MountainData {
   height: number;
   radius: number;
   color: string;
+  /**
+   * Selects a bespoke silhouette instead of the generic peak. "fuji" renders a
+   * symmetric volcano with a snow cap, crater and lava streams.
+   */
+  variant?: "generic" | "fuji";
 }
 
 export interface OceanLayerData {

@@ -29,6 +29,7 @@ import {
   createLapTrackerState,
   type LapTrackerState,
 } from "./lapTracker";
+import { formatTime } from "./formatTime";
 import type { TrackIdentifier } from "./tracks";
 
 const LAP_OPTIONS = [3, 5, 7, 10];
@@ -47,13 +48,6 @@ const CAR_COLORS = [
   { label: "Blue", value: "#4d8fff", preview: "#2563eb" },
   { label: "Black", value: "#1a1a1a", preview: "#222222" },
 ];
-
-const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
-  return `${mins}:${secs.toString().padStart(2, "0")}.${ms.toString().padStart(3, "0")}`;
-};
 
 /** Per-frame car pose, shared by ref so publishing it costs no re-render. */
 interface PlayerPose {
@@ -135,8 +129,9 @@ export const RacingGame = () => {
   });
   // Throttled mirrors of the pose ref, for the HTML overlays only.
   const [displaySpeed, setDisplaySpeed] = useState(0);
-  const [displayPosition, setDisplayPosition] =
-    useState<THREE.Vector3 | null>(null);
+  const [displayPosition, setDisplayPosition] = useState<THREE.Vector3 | null>(
+    null,
+  );
   const [raceStarted, setRaceStarted] = useState(false);
   const [soundInitialized, setSoundInitialized] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -155,7 +150,6 @@ export const RacingGame = () => {
   const [selectedTrack, setSelectedTrack] = useState<TrackIdentifier>(
     DEFAULT_TRACK_IDENTIFIER,
   );
-  const raceStartTimeRef = useRef(0);
   const skidMarksRef = useRef<SkidMarkHandle>(null);
   const lapTrackerRef = useRef<LapTrackerState>(createLapTrackerState(0));
 
@@ -390,10 +384,8 @@ export const RacingGame = () => {
   );
 
   const handleRaceStart = useCallback(() => {
-    const now = performance.now();
     setRaceStarted(true);
-    lapTrackerRef.current = createLapTrackerState(now);
-    raceStartTimeRef.current = now;
+    lapTrackerRef.current = createLapTrackerState(performance.now());
   }, []);
 
   const handleSkidmarkUpdate = useCallback(
@@ -509,7 +501,13 @@ export const RacingGame = () => {
     () =>
       raceStarted && !raceFinished
         ? controls
-        : { forward: false, backward: false, left: false, right: false, boost: false },
+        : {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            boost: false,
+          },
     [raceStarted, raceFinished, controls],
   );
 

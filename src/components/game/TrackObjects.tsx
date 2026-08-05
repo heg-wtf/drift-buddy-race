@@ -1,53 +1,11 @@
 import * as THREE from "three";
 import { useMemo } from "react";
 import { useTrackContext } from "./tracks";
-
-// Deterministic pseudo-random from seed
-const seededRandom = (seed: number) => {
-  const x = Math.sin(seed * 127.1 + seed * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
-// Validate position is safe from ALL track segments (not just local)
-const isPositionSafe = (
-  x: number,
-  z: number,
-  radius: number,
-  trackPoints: THREE.Vector3[],
-  trackHalfWidth: number,
-): boolean => {
-  const minDistSquared = (trackHalfWidth + radius + 3) ** 2;
-  for (let i = 0; i < trackPoints.length; i += 3) {
-    const dx = x - trackPoints[i].x;
-    const dz = z - trackPoints[i].z;
-    if (dx * dx + dz * dz < minDistSquared) return false;
-  }
-  return true;
-};
-
-// Validate against DISTANT track segments only (for objects placed next to track)
-const isSafeFromDistantTrack = (
-  x: number,
-  z: number,
-  radius: number,
-  trackPoints: THREE.Vector3[],
-  sourceIndex: number,
-  skipRange: number,
-  trackHalfWidth: number,
-): boolean => {
-  const minDistSquared = (trackHalfWidth + radius + 3) ** 2;
-  for (let i = 0; i < trackPoints.length; i += 3) {
-    const indexDistance = Math.min(
-      Math.abs(i - sourceIndex),
-      trackPoints.length - Math.abs(i - sourceIndex),
-    );
-    if (indexDistance < skipRange) continue;
-    const dx = x - trackPoints[i].x;
-    const dz = z - trackPoints[i].z;
-    if (dx * dx + dz * dz < minDistSquared) return false;
-  }
-  return true;
-};
+import {
+  isPositionSafe,
+  isSafeFromDistantTrack,
+  seededRandom,
+} from "./placement";
 
 // Cameramen positioned outside corners of the track
 export const Cameramen = () => {
@@ -816,8 +774,7 @@ export const TrackBuildings = () => {
   const { trackPath, configuration } = useTrackContext();
   const trackHalfWidth = configuration.definition.trackWidth / 2;
   const samplePointCount = configuration.definition.samplePointCount;
-  const isJapanese =
-    configuration.definition.identifier === "tokyo-city-circuit";
+  const isJapanese = configuration.definition.architecturalStyle === "japanese";
   const buildings = useMemo(() => {
     const points = trackPath.getPoints(samplePointCount);
 

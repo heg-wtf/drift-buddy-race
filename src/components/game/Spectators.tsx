@@ -2,39 +2,10 @@ import * as THREE from "three";
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTrackContext } from "./tracks";
+import { isSafeFromDistantTrack, seededRandom } from "./placement";
 import { SPECTATOR_COLORS, SKIN_TONES } from "./Grandstand";
 
 const ANIMATION_GROUPS = 6;
-
-// Deterministic pseudo-random from seed
-const seededRandom = (seed: number) => {
-  const x = Math.sin(seed * 127.1 + seed * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
-// Check if position is safe from distant track segments
-const isSafeFromDistantTrack = (
-  x: number,
-  z: number,
-  radius: number,
-  trackPoints: THREE.Vector3[],
-  sourceIndex: number,
-  skipRange: number,
-  trackHalfWidth: number,
-): boolean => {
-  const minimumDistanceSquared = (trackHalfWidth + radius + 3) ** 2;
-  for (let i = 0; i < trackPoints.length; i += 3) {
-    const indexDistance = Math.min(
-      Math.abs(i - sourceIndex),
-      trackPoints.length - Math.abs(i - sourceIndex),
-    );
-    if (indexDistance < skipRange) continue;
-    const dx = x - trackPoints[i].x;
-    const dz = z - trackPoints[i].z;
-    if (dx * dx + dz * dz < minimumDistanceSquared) return false;
-  }
-  return true;
-};
 
 // Render data for a grandstand's roof and pillars, derived from its configuration.
 interface GrandstandStructure {

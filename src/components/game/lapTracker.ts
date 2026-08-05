@@ -27,9 +27,7 @@ export type LapEvent =
   | { type: "lap-started" }
   | { type: "lap-completed"; lapTime: number; isPersonalBest: boolean };
 
-export const createLapTrackerState = (
-  startTime: number,
-): LapTrackerState => ({
+export const createLapTrackerState = (startTime: number): LapTrackerState => ({
   hasStarted: false,
   lapStartTime: startTime,
   previousProgress: 0,

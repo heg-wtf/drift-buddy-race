@@ -6,6 +6,7 @@ export const TOKYO_CITY_CIRCUIT: TrackConfiguration = {
     displayName: "Tokyo City Circuit",
     description: "Neon-lit streets through the heart of Tokyo",
     previewColor: "#e74c8b",
+    architecturalStyle: "japanese",
     barrierStyle: {
       color: "#888888",
       height: 1.0,
@@ -100,7 +101,13 @@ export const TOKYO_CITY_CIRCUIT: TrackConfiguration = {
     ],
     mountains: [
       { position: [-150, 0, -300], height: 45, radius: 100, color: "#283048" },
-      { position: [100, 0, -400], height: 160, radius: 200, color: "#242c42" },
+      {
+        position: [100, 0, -400],
+        height: 160,
+        radius: 200,
+        color: "#242c42",
+        variant: "fuji",
+      },
       { position: [450, 0, -320], height: 50, radius: 110, color: "#283048" },
       { position: [650, 0, -250], height: 40, radius: 90, color: "#242c42" },
       { position: [-100, 0, 350], height: 35, radius: 80, color: "#283048" },

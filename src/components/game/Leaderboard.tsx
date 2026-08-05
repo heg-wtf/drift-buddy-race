@@ -1,12 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-
-const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
-  return `${mins}:${secs.toString().padStart(2, "0")}.${ms.toString().padStart(3, "0")}`;
-};
+import { formatTime } from "./formatTime";
 
 interface LeaderboardEntry {
   id: string;
@@ -175,9 +169,7 @@ export const SubmitScore = ({
           {submitting ? "..." : "Submit"}
         </button>
       </div>
-      {submitError && (
-        <p className="text-xs text-destructive">{submitError}</p>
-      )}
+      {submitError && <p className="text-xs text-destructive">{submitError}</p>}
     </div>
   );
 };

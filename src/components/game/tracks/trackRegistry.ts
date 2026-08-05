@@ -1,7 +1,7 @@
 import { TrackConfiguration, TrackIdentifier } from "./types";
 import { ISTANBUL_PARK } from "./istanbul-park";
 import { MONACO_CITY_CIRCUIT } from "./monaco-city-circuit";
-import { TOKYO_CITY_CIRCUIT } from "./silverstone-countryside-circuit";
+import { TOKYO_CITY_CIRCUIT } from "./tokyo-city-circuit";
 
 const TRACK_MAP = new Map<TrackIdentifier, TrackConfiguration>([
   [ISTANBUL_PARK.definition.identifier, ISTANBUL_PARK],

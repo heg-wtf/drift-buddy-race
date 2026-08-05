@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+bun.lock
+bun.lockb
+package-lock.json
+*.tsbuildinfo
+public

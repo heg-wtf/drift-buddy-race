@@ -107,9 +107,19 @@ export const buildTrackBounds = (
 
   for (let i = 0; i < points.length; i++) {
     const next = points[(i + 1) % points.length];
-    const direction = new THREE.Vector3()
-      .subVectors(next, points[i])
-      .normalize();
+    const direction = new THREE.Vector3().subVectors(next, points[i]);
+
+    // getPoints on a closed curve repeats the first point at the end, so the
+    // final forward difference is the zero vector. normalize() would leave it at
+    // (0,0,0), collapsing that sample's inner and outer edge onto the centre
+    // line — a pinched quad in the barrier ribbon at the start/finish seam.
+    // Look backwards instead for that one sample.
+    if (direction.lengthSq() === 0) {
+      const previous = points[(i - 1 + points.length) % points.length];
+      direction.subVectors(points[i], previous);
+    }
+    direction.normalize();
+
     const perp = new THREE.Vector3(-direction.z, 0, direction.x);
     innerPoints.push(points[i].clone().addScaledVector(perp, -trackWidth / 2));
     outerPoints.push(points[i].clone().addScaledVector(perp, trackWidth / 2));
@@ -250,17 +260,10 @@ const CenterLineDashes = ({
 };
 
 // Mountain renderer — driven by config data
-const Mountains = ({
-  mountains,
-  trackIdentifier,
-}: {
-  mountains: MountainData[];
-  trackIdentifier: string;
-}) => (
+const Mountains = ({ mountains }: { mountains: MountainData[] }) => (
   <>
     {mountains.map((mountain, i) => {
-      const isFuji =
-        trackIdentifier === "tokyo-city-circuit" && mountain.height >= 120;
+      const isFuji = mountain.variant === "fuji";
       const mx = mountain.position[0];
       const mz = mountain.position[2];
 
@@ -594,10 +597,7 @@ export const Track = ({ width = 10 }: TrackProps) => {
       <TrackLights centerPoints={centerPoints} width={width} />
 
       {/* Mountains — from config */}
-      <Mountains
-        mountains={environment.mountains}
-        trackIdentifier={configuration.definition.identifier}
-      />
+      <Mountains mountains={environment.mountains} />
 
       {/* Grandstand at start line */}
       <StartGrandstand />

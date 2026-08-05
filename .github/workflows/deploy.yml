@@ -29,6 +29,7 @@ jobs:
 
       # Gates before build. `vite build` uses swc and does no type checking, so
       # without an explicit typecheck step type errors ship silently.
+      - run: npx prettier --check .
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test

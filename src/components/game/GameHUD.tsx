@@ -6,20 +6,32 @@ interface GameHUDProps {
   boostActive?: boolean;
 }
 
-export const GameHUD = ({ speed, lap, totalLaps = 10, boostAvailable = true, boostActive = false }: GameHUDProps) => {
+export const GameHUD = ({
+  speed,
+  lap,
+  totalLaps = 10,
+  boostAvailable = true,
+  boostActive = false,
+}: GameHUDProps) => {
   return (
     <div className="absolute inset-0 pointer-events-none">
       {/* Speed + Boost stack */}
       <div className="absolute bottom-8 left-8 flex flex-col gap-2">
         {/* Boost indicator */}
         <div className="bg-card/80 backdrop-blur-sm rounded-lg p-3 border border-border">
-          <div className="text-muted-foreground text-xs mb-1">Boost (Space)</div>
+          <div className="text-muted-foreground text-xs mb-1">
+            Boost (Space)
+          </div>
           {boostActive ? (
-            <div className="text-lg font-bold text-orange-400 animate-pulse">🔥 Active!</div>
+            <div className="text-lg font-bold text-orange-400 animate-pulse">
+              🔥 Active!
+            </div>
           ) : boostAvailable ? (
             <div className="text-lg font-bold text-primary">⚡ Ready</div>
           ) : (
-            <div className="text-lg font-bold text-muted-foreground">✕ Used</div>
+            <div className="text-lg font-bold text-muted-foreground">
+              ✕ Used
+            </div>
           )}
         </div>
         {/* Speed display */}
@@ -31,19 +43,19 @@ export const GameHUD = ({ speed, lap, totalLaps = 10, boostAvailable = true, boo
           </div>
         </div>
       </div>
-      
+
       {/* Top-left info panel: Lap and Position */}
       <div className="absolute top-8 left-8 space-y-3">
         {/* Lap counter */}
         <div className="bg-card/80 backdrop-blur-sm rounded-lg p-4 border border-accent/30">
           <div className="text-muted-foreground text-sm mb-1">Lap</div>
           <div className="text-2xl font-bold text-accent font-mono">
-            {lap}<span className="text-lg text-muted-foreground">/{totalLaps}</span>
+            {lap}
+            <span className="text-lg text-muted-foreground">/{totalLaps}</span>
           </div>
         </div>
-        
       </div>
-      
+
       {/* Controls hint */}
       <div className="absolute bottom-8 right-8 bg-card/80 backdrop-blur-sm rounded-lg p-4 border border-border">
         <div className="text-muted-foreground text-xs space-y-1">

@@ -573,8 +573,7 @@ export const Car = ({
           boostPosAttr.array[i * 3 + 1] = -100;
         }
       }
-      boostTrailRef.current.visible =
-        controls.boost || hasAliveParticle;
+      boostTrailRef.current.visible = controls.boost || hasAliveParticle;
       boostPosAttr.needsUpdate = true;
       boostColAttr.needsUpdate = true;
     }

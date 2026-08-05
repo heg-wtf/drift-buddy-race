@@ -36,8 +36,11 @@ export const loadGhostLap = (trackIdentifier: string): GhostLapData | null => {
   }
 };
 
-// Binary search for the frame index just before the given time
-const findFrameIndex = (frames: GhostFrame[], time: number): number => {
+/**
+ * Index of the last frame at or before `time`, by binary search.
+ * Exported for testing — playback interpolates between this frame and the next.
+ */
+export const findFrameIndex = (frames: GhostFrame[], time: number): number => {
   let low = 0;
   let high = frames.length - 1;
   while (low < high) {
