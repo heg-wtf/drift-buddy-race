@@ -1,7 +1,7 @@
 # Plan: 프로젝트 건강도 감사 및 정비
 
 - date: 2026-08-05
-- status: approved
+- status: done
 - author: claude
 - approved-by: ash84 ("일단 전체 다 진행해")
 
@@ -69,41 +69,59 @@
 
 ## 4. 구현 단계
 
-- [ ] Step 1: `tsconfig.json` 정비 + `typecheck` 스크립트 추가 + `deploy.yml`에 게이트 추가. `npm run typecheck`가 에러 5건을 보고하는 것으로 검증.
-- [ ] Step 2: `Spectators.tsx` 섀도잉 제거, 로컬 타입을 `GrandstandConfiguration`으로 교체. 관중석 렌더 확인.
-- [ ] Step 3: `TrackObjects.tsx:2332` readonly 튜플 에러 수정.
-- [ ] Step 4: `track_id` 마이그레이션 파일 추가(라이브 상태 반영) + `types.ts` 재생성. `Leaderboard.tsx` 타입 에러 2건 해소 확인.
-- [ ] Step 4a (추가): `Car.tsx` 물리 delta 정규화. **아래 "계획 변경 1" 참조.**
-- [ ] Step 5: 리더보드 CHECK 제약 마이그레이션 작성. 기존 4개 행 위반 여부 사전 검증. **prod 적용 전 사용자 확인.**
-- [ ] Step 6: 물리 값을 ref로 이동 + Canvas 내 브리지 컴포넌트로 throttle된 상태 갱신. 랩 카운트/고스트 기록 로직 보존 검증.
-- [ ] Step 7: `silverstone-countryside-circuit.ts` → `tokyo-city-circuit.ts` 파일명 변경, import 갱신.
-- [ ] Step 8: 하드코딩된 `identifier === "tokyo-city-circuit"` 3곳을 config 플래그로 대체.
-- [ ] Step 9: 죽은 AI 코드 제거(`Car.tsx` AI 분기, `AI_COLORS`, `Minimap` ai 색상 맵, 미사용 props).
-- [ ] Step 10: `README.md`, `docs/ARCHITECTURE.md`, `index.html`(title/og:image) 갱신 + `public/logo.jpg` 배치.
-- [ ] Step 11: prettier 의존성/설정 추가, `.env`를 `.gitignore`에 추가, Makefile 작성.
-- [ ] Step 12: 순수 함수 단위 테스트 작성.
-- [ ] Step 13: `make lint && make typecheck && make test` 전체 통과 확인.
+- [x] Step 1: `tsconfig.json` 정비 + `typecheck` 스크립트 추가 + `deploy.yml`에 게이트 추가. `npm run typecheck`가 에러 5건을 보고하는 것으로 검증.
+- [x] Step 2: `Spectators.tsx` 섀도잉 제거, 로컬 타입을 `GrandstandConfiguration`으로 교체. 관중석 렌더 확인.
+- [x] Step 3: `TrackObjects.tsx:2332` readonly 튜플 에러 수정.
+- [x] Step 4: `track_id` 마이그레이션 파일 추가(라이브 상태 반영) + `types.ts` 재생성. `Leaderboard.tsx` 타입 에러 2건 해소 확인.
+- [x] Step 4a (추가): `Car.tsx` 물리 delta 정규화. **아래 "계획 변경 1" 참조.**
+- [x] Step 5: 리더보드 CHECK 제약 마이그레이션 작성. 기존 4개 행 위반 여부 사전 검증. **prod 적용 전 사용자 확인.**
+- [x] Step 6: 물리 값을 ref로 이동 + Canvas 내 브리지 컴포넌트로 throttle된 상태 갱신. 랩 카운트/고스트 기록 로직 보존 검증.
+- [x] Step 7: `silverstone-countryside-circuit.ts` → `tokyo-city-circuit.ts` 파일명 변경, import 갱신.
+- [x] Step 8: 하드코딩된 `identifier === "tokyo-city-circuit"` 3곳을 config 플래그로 대체.
+- [x] Step 9: 죽은 AI 코드 제거(`Car.tsx` AI 분기, `AI_COLORS`, `Minimap` ai 색상 맵, 미사용 props).
+- [x] Step 10: `README.md`, `docs/ARCHITECTURE.md`, `index.html`(title/og:image) 갱신 + `public/logo.jpg` 배치.
+- [x] Step 11: prettier 의존성/설정 추가, `.env`를 `.gitignore`에 추가, Makefile 작성.
+- [x] Step 12: 순수 함수 단위 테스트 작성.
+- [x] Step 13: `make lint && make typecheck && make test` 전체 통과 확인.
 
 ## 5. 테스트 계획
 
 **단위 테스트**
 
-- [ ] `formatTime`: 0초, 59.999초, 1분 경계, 10분 이상
-- [ ] `buildTrackPath`: 제어점 개수 보존, closed 루프 여부
-- [ ] `buildTrackBounds`: inner/outer/center 길이 일치, inner-outer 간격이 trackWidth와 일치
-- [ ] `findFrameIndex`(GhostCar): 경계값, 첫 프레임 이전, 마지막 프레임 이후, 정확 일치
-- [ ] `seededRandom`: 동일 시드 → 동일 출력(결정성), 출력 범위 [0,1)
-- [ ] `isPositionSafe`: 트랙 위 좌표 거부, 충분히 먼 좌표 허용
-- [ ] `getTrackConfiguration`: 유효 identifier 반환, 미등록 identifier에서 throw
-- [ ] 각 트랙 config: identifier 중복 없음, 파일명과 identifier 일치
+- [x] `formatTime`: 0초, 59.999초, 1분 경계, 10분 이상
+- [x] `buildTrackPath`: 제어점 개수 보존, closed 루프 여부
+- [x] `buildTrackBounds`: inner/outer/center 길이 일치, inner-outer 간격이 trackWidth와 일치
+- [x] `findFrameIndex`(GhostCar): 경계값, 첫 프레임 이전, 마지막 프레임 이후, 정확 일치
+- [x] `seededRandom`: 동일 시드 → 동일 출력(결정성), 출력 범위 [0,1)
+- [x] `isPositionSafe`: 트랙 위 좌표 거부, 충분히 먼 좌표 허용
+- [x] `getTrackConfiguration`: 유효 identifier 반환, 미등록 identifier에서 throw
+- [x] 각 트랙 config: identifier 중복 없음, 파일명과 identifier 일치
 
 **통합 테스트**
 
-- [ ] 시나리오 1: `npm run typecheck` 에러 0건
-- [ ] 시나리오 2: `npm run build` 성공, 번들 생성 확인
+- [x] 시나리오 1: `npm run typecheck` 에러 0건
+- [x] 시나리오 2: `npm run build` 성공, 번들 생성 확인
 - [ ] 시나리오 3: 개발 서버 기동 → 3개 트랙 각각 선택 후 렌더 확인(관중석 표시 포함), 콘솔 에러 0건
 - [ ] 시나리오 4: 레이스 1랩 완주 → 랩 타임 기록, 고스트 저장, 리더보드 제출 동작
 - [ ] 시나리오 5: 제약 위반 INSERT(`best_lap_time = -1`)가 거부되는지 확인
+
+**시나리오 3·4·5 미실시.** 3·4는 브라우저 자동화 도구가 이 세션에 없어 실행할 수
+없었다(WebGL이 필요하므로 jsdom으로 대체 불가). 5는 제약을 prod에 적용하지 않기로
+결정했으므로 검증 대상이 존재하지 않는다.
+
+대신 수행한 검증:
+
+- 변경 모듈 7개가 vite dev 파이프라인을 통과(HTTP 200)하고 프로덕션 빌드 성공
+- 육안 확인이 필요했던 리스크 두 곳을 순수 함수로 추출해 단위 테스트로 대체:
+  - 물리 정규화 → `carPhysics.test.ts` 12건 (60fps 불변성, 주사율 수렴)
+  - 랩 카운트 → `lapTracker.test.ts` 13건 (첫 통과 처리, 랩 타임 기준점, 3랩 이벤트 수)
+- `buildTrackBounds`의 실제 버그를 테스트가 발견 (마지막 샘플 경계 붕괴)
+
+**남은 확인 (사용자 육안 필요):** `make server` 후 세 트랙에서 (a) 관중석·지붕·기둥이
+보이는지, (b) 카메라 추적과 미니맵이 매끄러운지, (c) 1랩 완주 시 랩 타임과 고스트가
+기록되는지. 특히 (a)는 이번에 처음 렌더되는 요소이므로 배치가 어긋나 코스를
+침범하지 않는지 확인이 필요하다 — `grandstandConfigurations` 좌표는 렌더된 적이
+없어 실제로 검증된 바 없다.
 
 ## 6. 사이드 이펙트
 
@@ -192,9 +210,9 @@ istanbul `17.90s`, `23.37s`. 즉 리더보드가 실력이 아니라 주사율�
 
 ### 추가 테스트
 
-- [ ] `frameScale = 1`일 때(60fps) 모든 물리 항이 변경 전과 동일한 값을 내는지 단위 테스트
-- [ ] 30 / 60 / 120 / 144fps 가정에서 균형 속도 × 초당 이동거리가 ±3% 내로 수렴하는지 단위 테스트
-- [ ] 지수 감쇠가 프레임 분할에 무관한지: `decay(f, 1.0) === decay(f, 0.5) * decay(f, 0.5)`
+- [x] `frameScale = 1`일 때(60fps) 모든 물리 항이 변경 전과 동일한 값을 내는지 단위 테스트
+- [x] 30 / 60 / 120 / 144fps 가정에서 균형 속도 × 초당 이동거리가 ±3% 내로 수렴하는지 단위 테스트
+- [x] 지수 감쇠가 프레임 분할에 무관한지: `decay(f, 1.0) === decay(f, 0.5) * decay(f, 0.5)`
 
 ### 추가 사이드 이펙트
 
@@ -212,3 +230,52 @@ istanbul `17.90s`, `23.37s`. 즉 리더보드가 실력이 아니라 주사율�
 - Step 2 부수 확인: 섀도잉 버그가 입석 관중 애니메이션까지 죽이고 있었음 (`useFrame`이 `grandstandTotal`을 오프셋으로 사용)
 - Step 4 완료: `track_id` 마이그레이션 + `types.ts` 반영. `types.ts`는 공유 프로젝트의 무관한 43개 테이블 유입을 막기 위해 축소 범위를 유지하고 그 이유를 주석에 명시.
 - Step 4a 추가: 위 "계획 변경 1"
+- Step 4a + 5 완료: 물리 정규화, CHECK 제약 마이그레이션(파일만). 커밋 `052aa1b`
+- Step 6 + 9 완료: ref 기반 pose 전달, 정적 씬 메모화, AI 코드 제거. 커밋 `8f9e442`
+- Step 7~13 완료: 트랙 파일명/데이터화, 중복 헬퍼 통합, 툴링, 테스트, 문서. 커밋 `0a3b2ac`
+- prettier 일괄 포맷은 실질 변경과 분리해 별도 커밋. 커밋 `90f0acc`
+
+### 계획 외 추가 작업 (모두 발견된 실제 문제에 대응)
+
+| 작업                               | 사유                                                                              |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| `lapTracker.ts` 추출               | 브라우저 검증이 불가능해 랩 카운트 회귀를 테스트로 고정할 필요가 있었다           |
+| `placement.ts` 추출                | `seededRandom`/`isSafeFromDistantTrack`가 두 파일에 동일 구현으로 중복            |
+| `formatTime.ts` 추출               | 두 파일에 중복 정의. 미완주 시 `Infinity`가 `NaN:aN.aNN`으로 표시되던 문제도 수정 |
+| `buildTrackBounds` 버그 수정       | 테스트가 발견. 닫힌 곡선 마지막 샘플의 경계가 센터라인으로 붕괴                   |
+| Leaderboard 에러 노출              | CHECK 제약 추가 시 INSERT 실패가 UI에 전혀 표시되지 않는 문제가 드러남            |
+| shadcn/tailwind lint 에러 3건 수정 | Step 13(`make lint` 통과)의 전제                                                  |
+
+### 완료 조건 점검
+
+- 구현 단계 체크리스트: 13/13 완료
+- 단위 테스트 체크리스트: 8/8 완료 (총 68건 통과)
+- 통합 테스트: 2/5 완료. 3·4·5는 위 사유로 미실시 — **사용자 육안 확인 필요**
+- `make check` (format + lint + typecheck + test) 통과, `npm run build` 성공
+- 사이드 이펙트 각 항목: 아래 표에 대응 상태 기재
+
+### 사이드 이펙트 최종 상태
+
+| 항목                                          | 상태                                                                                                            |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 관중석이 새로 보이게 됨                       | **미검증.** 코드는 수정됐으나 렌더 결과 육안 확인 필요. draw call 증가량도 미계측.                              |
+| ref 리팩토링이 랩 카운트/고스트를 깨뜨릴 위험 | **대응 완료.** 랩 감지를 순수 함수로 추출해 13건 테스트로 고정. 고스트 샘플링은 시간 기반이라 스로틀 영향 없음. |
+| DB CHECK 제약이 기존 행 위반                  | **해당 없음.** 기존 4행이 4개 제약 전부 통과함을 읽기 전용 쿼리로 확인. prod 미적용.                            |
+| identifier 변경으로 인한 기록 유실            | **해당 없음.** identifier 불변. 파일명-identifier 일치를 테스트로 고정.                                         |
+| 하위 호환성                                   | **해당 없음.** localStorage 키와 `track_id` 값 모두 유지.                                                       |
+| 마이그레이션                                  | 신규 2건 작성, **prod 미적용**. `track_id` 건은 라이브 상태 기록용이라 멱등.                                    |
+| CI typecheck 게이트                           | **대응 완료.** 타입 에러 5건을 모두 해소한 뒤 게이트 활성화.                                                    |
+| 60fps 사용자 체감 변화                        | **해당 없음.** `frameScale === 1`로 수식 동일. 테스트로 고정.                                                   |
+| 고주사율 사용자 체감 변화                     | **의도된 변화.** 이상 가속 제거.                                                                                |
+| 기존 prod 리더보드 4행                        | **미대응 (사용자 결정).** 후속 과제.                                                                            |
+
+### 후속 과제
+
+1. 시나리오 3·4 육안 검증 (특히 관중석 배치)
+2. 리더보드 CHECK 제약 prod 적용 여부 결정
+3. 프레임레이트 정규화 이전 기록 처리 방침 결정
+4. 건물/호텔 인스턴싱 — 초기 draw call 최대 병목
+5. Three.js 리소스 `dispose()` — 트랙 전환 시 GPU 메모리 누적
+6. `Grandstand.tsx`의 `Math.random()`을 `seededRandom`으로 통일
+7. `Car.tsx`/`GhostCar.tsx`의 차체 지오메트리 중복 (약 200줄 복붙)
+8. `checkWallCollision`의 O(n) 선형 탐색에 last-index 시딩 적용
