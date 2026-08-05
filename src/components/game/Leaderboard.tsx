@@ -24,10 +24,12 @@ interface LeaderboardProps {
 export const Leaderboard = ({ trackId }: LeaderboardProps) => {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     const fetchLeaderboard = async () => {
       setLoading(true);
+      setLoadFailed(false);
       const { data, error } = await supabase
         .from("leaderboard")
         .select("*")
@@ -35,7 +37,12 @@ export const Leaderboard = ({ trackId }: LeaderboardProps) => {
         .order("best_lap_time", { ascending: true })
         .limit(10);
 
-      if (!error && data) {
+      if (error) {
+        // Without this the empty state claimed "no records yet" on every
+        // network or policy failure, hiding outages behind a normal-looking UI.
+        console.error("Failed to load leaderboard:", error.message);
+        setLoadFailed(true);
+      } else if (data) {
         setEntries(data);
       }
       setLoading(false);
@@ -50,6 +57,10 @@ export const Leaderboard = ({ trackId }: LeaderboardProps) => {
       </h3>
       {loading ? (
         <p className="text-sm text-muted-foreground text-center">Loading...</p>
+      ) : loadFailed ? (
+        <p className="text-sm text-destructive text-center">
+          Could not load the leaderboard.
+        </p>
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center">
           No records yet. Be the first!
@@ -105,19 +116,33 @@ export const SubmitScore = ({
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
-    if (!name.trim() || submitting) return;
+    const trimmedName = name.trim();
+    if (!trimmedName || submitting) return;
+
+    // A non-finite lap time means no lap was ever completed (Math.min of an
+    // empty array). Posting it would violate the table's range constraint.
+    if (!Number.isFinite(bestLapTime)) {
+      setSubmitError("No completed lap to submit.");
+      return;
+    }
+
     setSubmitting(true);
+    setSubmitError(null);
 
     const { error } = await supabase.from("leaderboard").insert({
-      name: name.trim(),
+      name: trimmedName,
       best_lap_time: bestLapTime,
       total_laps: totalLaps,
       track_id: trackId,
     });
 
-    if (!error) {
+    if (error) {
+      console.error("Failed to submit score:", error.message);
+      setSubmitError("Could not submit your score.");
+    } else {
       setSubmitted(true);
       onSubmitted();
     }
@@ -131,23 +156,28 @@ export const SubmitScore = ({
   }
 
   return (
-    <div className="flex gap-2 items-center justify-center">
-      <input
-        type="text"
-        maxLength={10}
-        placeholder="Your name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-        className="px-3 py-2 rounded-lg bg-muted border border-border text-foreground text-sm w-32 text-center focus:outline-none focus:border-primary"
-      />
-      <button
-        onClick={handleSubmit}
-        disabled={!name.trim() || submitting}
-        className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50 pointer-events-auto"
-      >
-        {submitting ? "..." : "Submit"}
-      </button>
+    <div className="flex flex-col gap-2 items-center">
+      <div className="flex gap-2 items-center justify-center">
+        <input
+          type="text"
+          maxLength={10}
+          placeholder="Your name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+          className="px-3 py-2 rounded-lg bg-muted border border-border text-foreground text-sm w-32 text-center focus:outline-none focus:border-primary"
+        />
+        <button
+          onClick={handleSubmit}
+          disabled={!name.trim() || submitting}
+          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50 pointer-events-auto"
+        >
+          {submitting ? "..." : "Submit"}
+        </button>
+      </div>
+      {submitError && (
+        <p className="text-xs text-destructive">{submitError}</p>
+      )}
     </div>
   );
 };

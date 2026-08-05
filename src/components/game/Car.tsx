@@ -2,6 +2,19 @@ import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useTrackContext } from "./tracks";
+import {
+  ACCELERATION,
+  FRICTION_PER_FRAME,
+  KNOCKBACK_DECAY_PER_FRAME,
+  REVERSE_MAX_SPEED_FACTOR,
+  SPEED_DISPLAY_MULTIPLIER,
+  STEERING_DAMPING,
+  TURN_SPEED,
+  accelerationMultiplierFor,
+  applyFrameDecay,
+  frameScaleFromDelta,
+  maxSpeedFor,
+} from "./carPhysics";
 
 const SPARK_COUNT = 120;
 const BOOST_TRAIL_COUNT = 150;
@@ -368,12 +381,18 @@ export const Car = ({
   useFrame((_, delta) => {
     if (!carRef.current) return;
 
+    // Baseline-relative frame length: 1 at 60fps. Every per-frame quantity below
+    // is scaled by this so driving speed does not depend on refresh rate.
+    const frameScale = frameScaleFromDelta(delta);
+
     // Apply knockback
     if (knockbackVelocity.current.length() > 0.01) {
       carRef.current.position.add(
-        knockbackVelocity.current.clone().multiplyScalar(delta * 60),
+        knockbackVelocity.current.clone().multiplyScalar(frameScale),
       );
-      knockbackVelocity.current.multiplyScalar(0.85);
+      knockbackVelocity.current.multiplyScalar(
+        applyFrameDecay(KNOCKBACK_DECAY_PER_FRAME, frameScale),
+      );
     }
 
     // Check collision with other cars
@@ -441,43 +460,40 @@ export const Car = ({
     if (!raceStarted) return;
 
     if (isPlayer && controls) {
-      const acceleration = 1.0;
-      const friction = 0.99;
-      const turnSpeed = 2.8;
-      const maxSpeed = controls.boost ? 1.8 : 1.18;
-      const accelMultiplier = controls.boost ? 2.0 : 1;
+      const maxSpeed = maxSpeedFor(controls.boost);
+      const accelMultiplier = accelerationMultiplierFor(controls.boost);
 
       if (controls.forward) {
         velocity.current = Math.min(
-          velocity.current + acceleration * accelMultiplier * delta,
+          velocity.current + ACCELERATION * accelMultiplier * delta,
           maxSpeed,
         );
       }
       if (controls.backward) {
         velocity.current = Math.max(
-          velocity.current - acceleration * delta,
-          -maxSpeed * 0.5,
+          velocity.current - ACCELERATION * delta,
+          -maxSpeed * REVERSE_MAX_SPEED_FACTOR,
         );
       }
 
-      velocity.current *= friction;
+      velocity.current *= applyFrameDecay(FRICTION_PER_FRAME, frameScale);
 
       if (Math.abs(velocity.current) > 0.01) {
         if (controls.left) {
           rotation.current +=
-            turnSpeed * delta * Math.sign(velocity.current) * 0.6;
+            TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
         }
         if (controls.right) {
           rotation.current -=
-            turnSpeed * delta * Math.sign(velocity.current) * 0.6;
+            TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
         }
       }
 
       carRef.current.rotation.y = rotation.current;
       carRef.current.position.x +=
-        Math.sin(rotation.current) * velocity.current;
+        Math.sin(rotation.current) * velocity.current * frameScale;
       carRef.current.position.z +=
-        Math.cos(rotation.current) * velocity.current;
+        Math.cos(rotation.current) * velocity.current * frameScale;
 
       // Calculate player's track progress
       const pos = carRef.current.position;
@@ -495,7 +511,6 @@ export const Car = ({
       // Skidmark detection
       if (onSkidmarkUpdate) {
         const currentSpeed = Math.abs(velocity.current);
-        const maxSpeed = controls.boost ? 1.8 : 1.18;
         const isTurning = controls.left || controls.right;
         const isBraking = controls.backward && velocity.current > 0.3;
 
@@ -555,7 +570,7 @@ export const Car = ({
         onUpdate(
           carRef.current.position.clone(),
           rotation.current,
-          Math.abs(velocity.current) * 85,
+          Math.abs(velocity.current) * SPEED_DISPLAY_MULTIPLIER,
           closestT,
         );
       }
