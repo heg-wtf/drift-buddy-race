@@ -36,6 +36,19 @@ const isSafeFromDistantTrack = (
   return true;
 };
 
+// Render data for a grandstand's roof and pillars, derived from its configuration.
+interface GrandstandStructure {
+  position: [number, number, number];
+  rotationY: number;
+  roofWidth: number;
+  roofDepth: number;
+  roofHeight: number;
+  rows: number;
+  seatsPerRow: number;
+  rowDepth: number;
+  seatWidth: number;
+}
+
 interface SpectatorData {
   bodyPosition: THREE.Vector3;
   headPosition: THREE.Vector3;
@@ -75,17 +88,9 @@ export const TrackSpectators = () => {
     const allFlagIndices: number[] = [];
 
     // --- GRANDSTAND SPECTATORS ---
-    const grandstandConfigurations: {
-      position: [number, number, number];
-      roofWidth: number;
-      roofDepth: number;
-      roofHeight: number;
-      startPosition: [number, number];
-      rows: number;
-      seatsPerRow: number;
-      rowDepth: number;
-      seatWidth: number;
-    }[] = [];
+    // Filled while walking grandstandConfigurations below. Must not share that
+    // name: shadowing it silently emptied the whole grandstand pass before.
+    const grandstandStructures: GrandstandStructure[] = [];
 
     let totalGrandstandSpectators = 0;
     for (const configuration of grandstandConfigurations) {
@@ -223,12 +228,12 @@ export const TrackSpectators = () => {
       const roofDepth = seatsPerRow * seatWidth + 2;
       const roofHeight = rows * rowHeightStep + 1.5;
 
-      grandstandConfigurations.push({
+      grandstandStructures.push({
         position,
+        rotationY,
         roofWidth,
         roofDepth,
         roofHeight,
-        startPosition: [0, -(seatsPerRow * seatWidth) / 2],
         rows,
         seatsPerRow,
         rowDepth,
@@ -508,12 +513,7 @@ export const TrackSpectators = () => {
       standingHeadCount: totalStandingSpectators,
       standingLegCount: totalStandingSpectators * 2,
       flagCount: currentFlagIndex,
-      grandstandStructures: grandstandConfigurations.map(
-        (configuration, index) => ({
-          ...configuration,
-          ...grandstandConfigurations[index],
-        }),
-      ),
+      grandstandStructures,
     };
   }, [
     trackPath,

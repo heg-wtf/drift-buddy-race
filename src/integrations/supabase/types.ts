@@ -1,3 +1,7 @@
+// Scoped to the tables this game actually uses. The Supabase project is shared
+// with unrelated applications, so this is deliberately NOT a full schema dump —
+// regenerating without a filter would pull in dozens of foreign tables.
+// Keep in sync with supabase/migrations/ by hand when the leaderboard changes.
 export type Json =
   | string
   | number
@@ -21,6 +25,7 @@ export type Database = {
           id: string
           name: string
           total_laps: number
+          track_id: string
         }
         Insert: {
           best_lap_time: number
@@ -28,6 +33,7 @@ export type Database = {
           id?: string
           name: string
           total_laps: number
+          track_id?: string
         }
         Update: {
           best_lap_time?: number
@@ -35,6 +41,7 @@ export type Database = {
           id?: string
           name?: string
           total_laps?: number
+          track_id?: string
         }
         Relationships: []
       }

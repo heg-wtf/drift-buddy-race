@@ -12,6 +12,15 @@ dist
 dist-ssr
 *.local
 
+# Environment — VITE_* values are baked into the client bundle and the Supabase
+# key is publishable, but the file still must not enter git.
+.env
+.env.*
+!.env.example
+
+# TypeScript incremental build state (from `tsc -b`)
+*.tsbuildinfo
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

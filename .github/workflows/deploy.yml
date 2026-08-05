@@ -26,6 +26,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Gates before build. `vite build` uses swc and does no type checking, so
+      # without an explicit typecheck step type errors ship silently.
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

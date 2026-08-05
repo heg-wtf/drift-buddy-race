@@ -2241,6 +2241,19 @@ export const EquestrianStatue = () => {
   );
 };
 
+// Curtain walls connecting the castle's corner towers. Module-level so the
+// tuples stay mutable (three's args props reject readonly) and are not
+// reallocated on every render.
+const CASTLE_CURTAIN_WALLS: {
+  position: [number, number, number];
+  size: [number, number, number];
+}[] = [
+  { position: [0, 8, -14], size: [28, 16, 2] },
+  { position: [0, 8, 14], size: [28, 16, 2] },
+  { position: [-14, 8, 0], size: [2, 16, 28] },
+  { position: [14, 8, 0], size: [2, 16, 28] },
+];
+
 // European medieval castle in the distance
 export const Castle = () => {
   const { configuration } = useTrackContext();
@@ -2319,16 +2332,8 @@ export const Castle = () => {
       ))}
 
       {/* Curtain walls connecting towers */}
-      {[
-        { pos: [0, 8, -14] as const, size: [28, 16, 2] as const },
-        { pos: [0, 8, 14] as const, size: [28, 16, 2] as const },
-        { pos: [-14, 8, 0] as const, size: [2, 16, 28] as const },
-        { pos: [14, 8, 0] as const, size: [2, 16, 28] as const },
-      ].map((wall, wi) => (
-        <mesh
-          key={`wall-${wi}`}
-          position={[wall.pos[0], wall.pos[1], wall.pos[2]]}
-        >
+      {CASTLE_CURTAIN_WALLS.map((wall, wi) => (
+        <mesh key={`wall-${wi}`} position={wall.position}>
           <boxGeometry args={wall.size} />
           <meshStandardMaterial color={stoneColor} roughness={0.95} />
         </mesh>
