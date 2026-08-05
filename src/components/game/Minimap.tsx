@@ -3,16 +3,12 @@ import * as THREE from "three";
 import { useTrackContext } from "./tracks";
 
 interface MinimapProps {
-  carPositions: Map<string, THREE.Vector3>;
   playerPosition: THREE.Vector3 | null;
-  trackWidth?: number;
   playerColor?: string;
 }
 
 export const Minimap = ({
-  carPositions,
   playerPosition,
-  trackWidth = 10,
   playerColor = "#00ff88",
 }: MinimapProps) => {
   const mapSize = 180;
@@ -70,13 +66,9 @@ export const Minimap = ({
     );
   }, [trackPoints, bounds, scale, offsetX, offsetY]);
 
-  const carColors: Record<string, string> = {
-    player: playerColor,
-    "ai-0": "#ff3333",
-    "ai-1": "#ffcc00",
-    "ai-2": "#00aaff",
-    "ai-3": "#ff6600",
-  };
+  const playerMapPosition = playerPosition
+    ? worldToMap(playerPosition.x, playerPosition.z)
+    : null;
 
   return (
     <div className="absolute top-8 right-8 bg-card/80 backdrop-blur-sm rounded-lg p-3 border border-border">
@@ -103,30 +95,23 @@ export const Minimap = ({
           strokeLinejoin="round"
         />
 
-        {Array.from(carPositions.entries()).map(([id, pos]) => {
-          const mapPos = worldToMap(pos.x, pos.z);
-          const isPlayer = id === "player";
-
-          return (
-            <g key={id}>
-              {isPlayer && (
-                <circle
-                  cx={mapPos.x}
-                  cy={mapPos.y}
-                  r={6}
-                  fill={carColors[id] || "#fff"}
-                  opacity={0.3}
-                />
-              )}
-              <circle
-                cx={mapPos.x}
-                cy={mapPos.y}
-                r={isPlayer ? 4 : 3}
-                fill={carColors[id] || "#fff"}
-              />
-            </g>
-          );
-        })}
+        {playerMapPosition && (
+          <g>
+            <circle
+              cx={playerMapPosition.x}
+              cy={playerMapPosition.y}
+              r={6}
+              fill={playerColor}
+              opacity={0.3}
+            />
+            <circle
+              cx={playerMapPosition.x}
+              cy={playerMapPosition.y}
+              r={4}
+              fill={playerColor}
+            />
+          </g>
+        )}
       </svg>
     </div>
   );

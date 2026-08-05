@@ -141,10 +141,10 @@ const pickSponsors = (carIdentifier: string) => {
 };
 
 interface CarProps {
-  position: [number, number, number];
+  /** Seeds the deterministic sponsor livery. */
+  id: string;
   color: string;
-  isPlayer?: boolean;
-  controls?: {
+  controls: {
     forward: boolean;
     backward: boolean;
     left: boolean;
@@ -157,41 +157,27 @@ interface CarProps {
     speed: number,
     trackProgress: number,
   ) => void;
-  onPositionUpdate?: (id: string, position: THREE.Vector3) => void;
   onSkidmarkUpdate?: (
     wheelPositions: THREE.Vector3[],
     forwardDirection: THREE.Vector3,
     skidIntensity: number,
   ) => void;
-  aiIndex?: number;
-  id: string;
-  otherCars?: Map<string, THREE.Vector3>;
   trackWidth?: number;
   raceStarted?: boolean;
-  playerProgress?: number;
 }
 
 export const Car = ({
-  position,
+  id,
   color,
-  isPlayer = false,
   controls,
   onUpdate,
-  onPositionUpdate,
   onSkidmarkUpdate,
-  aiIndex = 0,
-  id,
-  otherCars,
   trackWidth = 10,
   raceStarted = false,
-  playerProgress = 0,
 }: CarProps) => {
   const carRef = useRef<THREE.Group>(null);
   const velocity = useRef(0);
   const rotation = useRef(0);
-  // AI starts behind player: negative progress (will start at positions behind start line)
-  const aiProgress = useRef(-0.02 - (aiIndex + 1) * 0.015);
-  const aiSpeed = useRef(0.003 + Math.random() * 0.0015);
   const knockbackVelocity = useRef(new THREE.Vector3(0, 0, 0));
   const sparksRef = useRef<THREE.Points>(null);
   const sparkTime = useRef(0);
@@ -267,34 +253,12 @@ export const Car = ({
         .normalize();
       rotation.current = Math.atan2(startDir.x, startDir.z);
       carRef.current.rotation.y = rotation.current;
+      carRef.current.position.set(startPoint.x, 0, startPoint.z);
 
-      if (isPlayer) {
-        // Player starts at front
-        carRef.current.position.set(startPoint.x, 0, startPoint.z);
-        aiProgress.current = 0;
-        // Report initial position so camera can frame the car during countdown
-        onUpdate?.(carRef.current.position.clone(), rotation.current, 0, 0);
-      } else {
-        // AI starts behind player in a grid formation
-        const behindOffset = 0.98 - (aiIndex + 1) * 0.012; // Behind start line
-        const startT = behindOffset < 0 ? 1 + behindOffset : behindOffset;
-        const aiStartPoint = trackPath.current.getPointAt(startT);
-        const aiNextPoint = trackPath.current.getPointAt((startT + 0.01) % 1);
-        const aiDir = new THREE.Vector3()
-          .subVectors(aiNextPoint, aiStartPoint)
-          .normalize();
-        const perpendicular = new THREE.Vector3(-aiDir.z, 0, aiDir.x);
-
-        // Stagger left/right
-        const lateralOffset = aiIndex % 2 === 0 ? 2 : -2;
-        carRef.current.position.set(
-          aiStartPoint.x + perpendicular.x * lateralOffset,
-          0,
-          aiStartPoint.z + perpendicular.z * lateralOffset,
-        );
-        aiProgress.current = startT;
-        rotation.current = Math.atan2(aiDir.x, aiDir.z);
-      }
+      // Report the initial pose so the camera can frame the car during the
+      // countdown. Progress is reported as 0 because the first frame's own
+      // lookup (~0.995) is what primes the lap-crossing detector.
+      onUpdate?.(carRef.current.position.clone(), rotation.current, 0, 0);
     }
   }, [contextTrackPath]);
 
@@ -395,25 +359,6 @@ export const Car = ({
       );
     }
 
-    // Check collision with other cars
-    if (otherCars) {
-      otherCars.forEach((otherPos, otherId) => {
-        if (otherId === id) return;
-
-        const distance = carRef.current!.position.distanceTo(otherPos);
-        if (distance < 2.5) {
-          const pushDir = carRef
-            .current!.position.clone()
-            .sub(otherPos)
-            .normalize();
-          knockbackVelocity.current.add(pushDir.multiplyScalar(0.25));
-          velocity.current *= 0.4;
-          sparkTime.current = 0.5;
-          spawnSparks();
-        }
-      });
-    }
-
     // Check wall collision
     const wallCheck = checkWallCollision(carRef.current.position);
     if (wallCheck.hit) {
@@ -459,204 +404,123 @@ export const Car = ({
 
     if (!raceStarted) return;
 
-    if (isPlayer && controls) {
-      const maxSpeed = maxSpeedFor(controls.boost);
-      const accelMultiplier = accelerationMultiplierFor(controls.boost);
+    const maxSpeed = maxSpeedFor(controls.boost);
+    const accelMultiplier = accelerationMultiplierFor(controls.boost);
 
-      if (controls.forward) {
-        velocity.current = Math.min(
-          velocity.current + ACCELERATION * accelMultiplier * delta,
-          maxSpeed,
+    if (controls.forward) {
+      velocity.current = Math.min(
+        velocity.current + ACCELERATION * accelMultiplier * delta,
+        maxSpeed,
+      );
+    }
+    if (controls.backward) {
+      velocity.current = Math.max(
+        velocity.current - ACCELERATION * delta,
+        -maxSpeed * REVERSE_MAX_SPEED_FACTOR,
+      );
+    }
+
+    velocity.current *= applyFrameDecay(FRICTION_PER_FRAME, frameScale);
+
+    if (Math.abs(velocity.current) > 0.01) {
+      if (controls.left) {
+        rotation.current +=
+          TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
+      }
+      if (controls.right) {
+        rotation.current -=
+          TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
+      }
+    }
+
+    carRef.current.rotation.y = rotation.current;
+    carRef.current.position.x +=
+      Math.sin(rotation.current) * velocity.current * frameScale;
+    carRef.current.position.z +=
+      Math.cos(rotation.current) * velocity.current * frameScale;
+
+    // Calculate player's track progress
+    const pos = carRef.current.position;
+    let minDist = Infinity;
+    let closestT = 0;
+    const trackPts = trackPointsForProgress.current;
+    for (let i = 0; i < trackPts.length; i++) {
+      const d = pos.distanceTo(trackPts[i]);
+      if (d < minDist) {
+        minDist = d;
+        closestT = i / trackPts.length;
+      }
+    }
+
+    // Skidmark detection
+    if (onSkidmarkUpdate) {
+      const currentSpeed = Math.abs(velocity.current);
+      const isTurning = controls.left || controls.right;
+      const isBraking = controls.backward && velocity.current > 0.3;
+
+      const lateralSlip = isTurning ? currentSpeed / maxSpeed : 0;
+      const skidIntensity = Math.max(
+        isBraking ? Math.min(currentSpeed / maxSpeed, 1.0) * 0.8 : 0,
+        lateralSlip > 0.3 ? lateralSlip : 0,
+        controls.boost && currentSpeed < maxSpeed * 0.6 ? 0.7 : 0,
+      );
+
+      if (skidIntensity > 0.1) {
+        const forward = new THREE.Vector3(
+          Math.sin(rotation.current),
+          0,
+          Math.cos(rotation.current),
         );
-      }
-      if (controls.backward) {
-        velocity.current = Math.max(
-          velocity.current - ACCELERATION * delta,
-          -maxSpeed * REVERSE_MAX_SPEED_FACTOR,
-        );
-      }
-
-      velocity.current *= applyFrameDecay(FRICTION_PER_FRAME, frameScale);
-
-      if (Math.abs(velocity.current) > 0.01) {
-        if (controls.left) {
-          rotation.current +=
-            TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
-        }
-        if (controls.right) {
-          rotation.current -=
-            TURN_SPEED * delta * Math.sign(velocity.current) * STEERING_DAMPING;
-        }
-      }
-
-      carRef.current.rotation.y = rotation.current;
-      carRef.current.position.x +=
-        Math.sin(rotation.current) * velocity.current * frameScale;
-      carRef.current.position.z +=
-        Math.cos(rotation.current) * velocity.current * frameScale;
-
-      // Calculate player's track progress
-      const pos = carRef.current.position;
-      let minDist = Infinity;
-      let closestT = 0;
-      const trackPts = trackPointsForProgress.current;
-      for (let i = 0; i < trackPts.length; i++) {
-        const d = pos.distanceTo(trackPts[i]);
-        if (d < minDist) {
-          minDist = d;
-          closestT = i / trackPts.length;
-        }
-      }
-
-      // Skidmark detection
-      if (onSkidmarkUpdate) {
-        const currentSpeed = Math.abs(velocity.current);
-        const isTurning = controls.left || controls.right;
-        const isBraking = controls.backward && velocity.current > 0.3;
-
-        const lateralSlip = isTurning ? currentSpeed / maxSpeed : 0;
-        const skidIntensity = Math.max(
-          isBraking ? Math.min(currentSpeed / maxSpeed, 1.0) * 0.8 : 0,
-          lateralSlip > 0.3 ? lateralSlip : 0,
-          controls.boost && currentSpeed < maxSpeed * 0.6 ? 0.7 : 0,
-        );
-
-        if (skidIntensity > 0.1) {
-          const forward = new THREE.Vector3(
-            Math.sin(rotation.current),
-            0,
-            Math.cos(rotation.current),
-          );
-          // Rear wheel offsets in local space (scaled by 2.3)
-          const rearLeftLocal = new THREE.Vector3(-0.65 * 2.3, 0, -1.0 * 2.3);
-          const rearRightLocal = new THREE.Vector3(0.65 * 2.3, 0, -1.0 * 2.3);
-          rearLeftLocal.applyAxisAngle(
-            new THREE.Vector3(0, 1, 0),
-            rotation.current,
-          );
-          rearRightLocal.applyAxisAngle(
-            new THREE.Vector3(0, 1, 0),
-            rotation.current,
-          );
-
-          const wheelPositions = [
-            carRef.current.position.clone().add(rearLeftLocal),
-            carRef.current.position.clone().add(rearRightLocal),
-          ];
-
-          // Add front wheels when braking
-          if (isBraking) {
-            const frontLeftLocal = new THREE.Vector3(-0.65 * 2.3, 0, 1.1 * 2.3);
-            const frontRightLocal = new THREE.Vector3(0.65 * 2.3, 0, 1.1 * 2.3);
-            frontLeftLocal.applyAxisAngle(
-              new THREE.Vector3(0, 1, 0),
-              rotation.current,
-            );
-            frontRightLocal.applyAxisAngle(
-              new THREE.Vector3(0, 1, 0),
-              rotation.current,
-            );
-            wheelPositions.push(
-              carRef.current.position.clone().add(frontLeftLocal),
-              carRef.current.position.clone().add(frontRightLocal),
-            );
-          }
-
-          onSkidmarkUpdate(wheelPositions, forward, skidIntensity);
-        }
-      }
-
-      if (onUpdate) {
-        onUpdate(
-          carRef.current.position.clone(),
+        // Rear wheel offsets in local space (scaled by 2.3)
+        const rearLeftLocal = new THREE.Vector3(-0.65 * 2.3, 0, -1.0 * 2.3);
+        const rearRightLocal = new THREE.Vector3(0.65 * 2.3, 0, -1.0 * 2.3);
+        rearLeftLocal.applyAxisAngle(
+          new THREE.Vector3(0, 1, 0),
           rotation.current,
-          Math.abs(velocity.current) * SPEED_DISPLAY_MULTIPLIER,
-          closestT,
         );
-      }
-    } else {
-      // AI car - follows track path
-      const normalProgress =
-        aiProgress.current < 0
-          ? aiProgress.current + 1
-          : aiProgress.current % 1;
-      aiProgress.current += aiSpeed.current * delta * 60;
-      if (aiProgress.current > 1) aiProgress.current -= 1;
+        rearRightLocal.applyAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          rotation.current,
+        );
 
-      // Improved collision avoidance with player
-      let avoidOffset = 0;
-      let shouldSlowDown = false;
+        const wheelPositions = [
+          carRef.current.position.clone().add(rearLeftLocal),
+          carRef.current.position.clone().add(rearRightLocal),
+        ];
 
-      if (otherCars) {
-        const playerPos = otherCars.get("player");
-        if (playerPos) {
-          const myPos = carRef.current.position.clone();
-          const distToPlayer = myPos.distanceTo(playerPos);
-
-          if (distToPlayer < 8) {
-            // Calculate direction to player
-            const toPlayer = playerPos.clone().sub(myPos);
-            toPlayer.y = 0;
-
-            // Get current forward direction
-            const forward = new THREE.Vector3(
-              Math.sin(carRef.current.rotation.y),
-              0,
-              Math.cos(carRef.current.rotation.y),
-            );
-
-            // Check if player is ahead
-            const dotForward = forward.dot(toPlayer.clone().normalize());
-
-            if (dotForward > 0.3 && distToPlayer < 6) {
-              // Player is ahead - steer away
-              const right = new THREE.Vector3(-forward.z, 0, forward.x);
-              const dotRight = right.dot(toPlayer.clone().normalize());
-              avoidOffset = dotRight > 0 ? -3.5 : 3.5;
-              shouldSlowDown = true;
-            } else if (distToPlayer < 4) {
-              // Player is close - just move away
-              const right = new THREE.Vector3(-forward.z, 0, forward.x);
-              const dotRight = right.dot(toPlayer.clone().normalize());
-              avoidOffset = dotRight > 0 ? -2.5 : 2.5;
-            }
-          }
+        // Add front wheels when braking
+        if (isBraking) {
+          const frontLeftLocal = new THREE.Vector3(-0.65 * 2.3, 0, 1.1 * 2.3);
+          const frontRightLocal = new THREE.Vector3(0.65 * 2.3, 0, 1.1 * 2.3);
+          frontLeftLocal.applyAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            rotation.current,
+          );
+          frontRightLocal.applyAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            rotation.current,
+          );
+          wheelPositions.push(
+            carRef.current.position.clone().add(frontLeftLocal),
+            carRef.current.position.clone().add(frontRightLocal),
+          );
         }
+
+        onSkidmarkUpdate(wheelPositions, forward, skidIntensity);
       }
+    }
 
-      // Slow down when avoiding
-      if (shouldSlowDown) {
-        aiProgress.current -= aiSpeed.current * delta * 40;
-      }
-
-      const progressT =
-        aiProgress.current < 0
-          ? aiProgress.current + 1
-          : aiProgress.current % 1;
-      const currentPoint = trackPath.current.getPointAt(progressT);
-      const nextPoint = trackPath.current.getPointAt((progressT + 0.01) % 1);
-
-      const direction = new THREE.Vector3()
-        .subVectors(nextPoint, currentPoint)
-        .normalize();
-      const perpendicular = new THREE.Vector3(-direction.z, 0, direction.x);
-
-      carRef.current.position.x =
-        currentPoint.x +
-        perpendicular.x * avoidOffset +
-        knockbackVelocity.current.x;
-      carRef.current.position.z =
-        currentPoint.z +
-        perpendicular.z * avoidOffset +
-        knockbackVelocity.current.z;
-
-      carRef.current.rotation.y = Math.atan2(direction.x, direction.z);
+    if (onUpdate) {
+      onUpdate(
+        carRef.current.position.clone(),
+        rotation.current,
+        Math.abs(velocity.current) * SPEED_DISPLAY_MULTIPLIER,
+        closestT,
+      );
     }
 
     // Rotate wheels based on speed
-    const currentSpeed = isPlayer
-      ? Math.abs(velocity.current)
-      : aiSpeed.current * 60;
+    const currentSpeed = Math.abs(velocity.current);
     wheelRotation.current += currentSpeed * delta * 25;
     for (const wheelGroup of wheelRefs.current) {
       if (wheelGroup) {
@@ -670,7 +534,7 @@ export const Car = ({
         .position as THREE.BufferAttribute;
       const boostColAttr = boostTrailRef.current.geometry.attributes
         .color as THREE.BufferAttribute;
-      if (isPlayer && controls?.boost) {
+      if (controls.boost) {
         const spawnRate = 80;
         const toSpawn = Math.ceil(spawnRate * delta);
         for (let s = 0; s < toSpawn; s++) {
@@ -710,17 +574,13 @@ export const Car = ({
         }
       }
       boostTrailRef.current.visible =
-        (isPlayer && controls?.boost) || hasAliveParticle;
+        controls.boost || hasAliveParticle;
       boostPosAttr.needsUpdate = true;
       boostColAttr.needsUpdate = true;
     }
-
-    if (onPositionUpdate) {
-      onPositionUpdate(id, carRef.current.position.clone());
-    }
   });
 
-  const isBoosting = isPlayer && controls?.boost;
+  const isBoosting = controls.boost;
 
   const sparkPositions = useMemo(() => {
     const arr = new Float32Array(SPARK_COUNT * 3);

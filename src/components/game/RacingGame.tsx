@@ -24,10 +24,23 @@ import {
   listTrackConfigurations,
   DEFAULT_TRACK_IDENTIFIER,
 } from "./tracks";
+import {
+  advanceLapTracker,
+  createLapTrackerState,
+  type LapTrackerState,
+} from "./lapTracker";
 import type { TrackIdentifier } from "./tracks";
 
-const AI_COLORS: string[] = []; // No AI cars
 const LAP_OPTIONS = [3, 5, 7, 10];
+
+/**
+ * How often the HUD and minimap are refreshed from the physics refs.
+ *
+ * The car's pose updates every frame, but pushing that into React state made
+ * this component — and with it the whole Canvas subtree — re-render at 60fps.
+ * A speed readout and a minimap dot do not need frame-accurate updates.
+ */
+const HUD_REFRESH_INTERVAL_MS = 50;
 const CAR_COLORS = [
   { label: "Red", value: "#ff2d2d", preview: "#e63946" },
   { label: "Orange", value: "#ffa500", preview: "#ff8c00" },
@@ -42,33 +55,71 @@ const formatTime = (seconds: number) => {
   return `${mins}:${secs.toString().padStart(2, "0")}.${ms.toString().padStart(3, "0")}`;
 };
 
-const FollowCamera = ({
-  playerPos,
-  playerRot,
-}: {
-  playerPos: THREE.Vector3 | null;
-  playerRot: number;
-}) => {
+/** Per-frame car pose, shared by ref so publishing it costs no re-render. */
+interface PlayerPose {
+  hasPose: boolean;
+  position: THREE.Vector3;
+  rotation: number;
+  speed: number;
+  progress: number;
+}
+
+const FollowCamera = ({ pose }: { pose: React.RefObject<PlayerPose> }) => {
   const { camera } = useThree();
   const smoothPos = useRef(new THREE.Vector3(0, 15, -20));
   const smoothLook = useRef(new THREE.Vector3(0, 0, 0));
   const idealOffset = useRef(new THREE.Vector3());
 
   useFrame(() => {
-    if (!playerPos) return;
+    const current = pose.current;
+    if (!current?.hasPose) return;
 
     idealOffset.current.set(
-      -Math.sin(playerRot) * 12,
+      -Math.sin(current.rotation) * 12,
       6,
-      -Math.cos(playerRot) * 12,
+      -Math.cos(current.rotation) * 12,
     );
-    idealOffset.current.add(playerPos);
+    idealOffset.current.add(current.position);
 
     smoothPos.current.lerp(idealOffset.current, 0.06);
-    smoothLook.current.lerp(playerPos, 0.12);
+    smoothLook.current.lerp(current.position, 0.12);
 
     camera.position.copy(smoothPos.current);
     camera.lookAt(smoothLook.current);
+  });
+
+  return null;
+};
+
+/**
+ * Lives inside the Canvas so it can sample the pose ref every frame.
+ *
+ * Engine pitch is driven per frame (it feeds a smoothed Web Audio ramp and costs
+ * nothing), while the React overlays are refreshed only every
+ * HUD_REFRESH_INTERVAL_MS.
+ */
+const PlayerPoseBridge = ({
+  pose,
+  onFrame,
+  onThrottledRefresh,
+}: {
+  pose: React.RefObject<PlayerPose>;
+  onFrame: (speed: number) => void;
+  onThrottledRefresh: (speed: number, position: THREE.Vector3) => void;
+}) => {
+  const lastRefresh = useRef(0);
+
+  useFrame(({ clock }) => {
+    const current = pose.current;
+    if (!current?.hasPose) return;
+
+    onFrame(current.speed);
+
+    const now = clock.elapsedTime * 1000;
+    if (now - lastRefresh.current < HUD_REFRESH_INTERVAL_MS) return;
+    lastRefresh.current = now;
+
+    onThrottledRefresh(current.speed, current.position);
   });
 
   return null;
@@ -82,18 +133,13 @@ export const RacingGame = () => {
     right: false,
     boost: false,
   });
-  const [playerPosition, setPlayerPosition] = useState<THREE.Vector3 | null>(
-    null,
-  );
-  const [playerRotation, setPlayerRotation] = useState(0);
-  const [speed, setSpeed] = useState(0);
-  const [carPositions, setCarPositions] = useState<Map<string, THREE.Vector3>>(
-    new Map(),
-  );
+  // Throttled mirrors of the pose ref, for the HTML overlays only.
+  const [displaySpeed, setDisplaySpeed] = useState(0);
+  const [displayPosition, setDisplayPosition] =
+    useState<THREE.Vector3 | null>(null);
   const [raceStarted, setRaceStarted] = useState(false);
   const [soundInitialized, setSoundInitialized] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
-  const [playerProgress, setPlayerProgress] = useState(0);
   const [lap, setLap] = useState(1);
   const [raceFinished, setRaceFinished] = useState(false);
   const [totalLaps, setTotalLaps] = useState<number | null>(null);
@@ -106,14 +152,26 @@ export const RacingGame = () => {
   const [showLastLap, setShowLastLap] = useState(false);
   const [boostUsedThisLap, setBoostUsedThisLap] = useState(false);
   const [boostActive, setBoostActive] = useState(false);
-  const [firstLapCrossed, setFirstLapCrossed] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<TrackIdentifier>(
     DEFAULT_TRACK_IDENTIFIER,
   );
-  const lapStartTimeRef = useRef(0);
   const raceStartTimeRef = useRef(0);
-  const prevProgressRef = useRef(0);
   const skidMarksRef = useRef<SkidMarkHandle>(null);
+  const lapTrackerRef = useRef<LapTrackerState>(createLapTrackerState(0));
+
+  // The car's live pose. Written every frame, read by the camera and by the
+  // throttled HUD bridge, so it must not be React state.
+  const playerPose = useRef<PlayerPose>({
+    hasPose: false,
+    position: new THREE.Vector3(),
+    rotation: 0,
+    speed: 0,
+    progress: 0,
+  });
+
+  // Read by the per-frame lap detector. A ref rather than state so
+  // handlePlayerUpdate stays referentially stable and never re-renders the scene.
+  const totalLapsRef = useRef<number | null>(null);
 
   // Track context value — computed from selected track
   const trackContextValue = useMemo(() => {
@@ -130,7 +188,6 @@ export const RacingGame = () => {
   // Ghost system
   const [ghostData, setGhostData] = useState<GhostLapData | null>(null);
   const [ghostLapStartTime, setGhostLapStartTime] = useState(0);
-  const [bestLapTime, setBestLapTime] = useState<number>(Infinity);
   const currentLapRecording = useRef<GhostFrame[]>([]);
   const lastGhostRecordTime = useRef(0);
   const GHOST_RECORD_INTERVAL = 100; // ms
@@ -160,13 +217,13 @@ export const RacingGame = () => {
     }
   }, [soundEnabled, soundInitialized]);
 
-  // Update engine sound based on speed
+  // Start the engine loop once; pitch is then driven per frame by
+  // PlayerPoseBridge rather than by a state-dependent effect.
   useEffect(() => {
     if (raceStarted && soundInitialized) {
       soundEngine.startEngine();
     }
-    soundEngine.updateEngine(speed);
-  }, [speed, raceStarted, soundInitialized]);
+  }, [raceStarted, soundInitialized]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -251,16 +308,19 @@ export const RacingGame = () => {
       currentSpeed: number,
       trackProgress: number,
     ) => {
-      setPlayerPosition(position);
-      setPlayerRotation(rotation);
-      setSpeed(currentSpeed);
-      setPlayerProgress(trackProgress);
+      // Publish by ref: no setState on the hot path.
+      const pose = playerPose.current;
+      pose.position.copy(position);
+      pose.rotation = rotation;
+      pose.speed = currentSpeed;
+      pose.progress = trackProgress;
+      pose.hasPose = true;
 
       // Ghost recording — sample every GHOST_RECORD_INTERVAL ms
       const now = performance.now();
       if (now - lastGhostRecordTime.current >= GHOST_RECORD_INTERVAL) {
         lastGhostRecordTime.current = now;
-        const elapsed = (now - lapStartTimeRef.current) / 1000;
+        const elapsed = (now - lapTrackerRef.current.lapStartTime) / 1000;
         currentLapRecording.current.push({
           time: elapsed,
           x: position.x,
@@ -270,71 +330,70 @@ export const RacingGame = () => {
         });
       }
 
-      // Detect lap completion: progress wraps from high (>0.9) to low (<0.1)
-      if (prevProgressRef.current > 0.85 && trackProgress < 0.15) {
-        // First crossing of the start line after race begins — don't count as a lap
-        if (!firstLapCrossed) {
-          setFirstLapCrossed(true);
-          lapStartTimeRef.current = now;
-          currentLapRecording.current = [];
-          lastGhostRecordTime.current = now;
-          setGhostLapStartTime(now);
-          prevProgressRef.current = trackProgress;
-          return;
-        }
+      const { state: nextLapState, event } = advanceLapTracker(
+        lapTrackerRef.current,
+        trackProgress,
+        now,
+      );
+      lapTrackerRef.current = nextLapState;
 
-        const lapTime = (now - lapStartTimeRef.current) / 1000;
+      if (event.type === "none") return;
 
-        // Save ghost if this is a new best lap
-        if (lapTime < bestLapTime && currentLapRecording.current.length > 2) {
-          setBestLapTime(lapTime);
-          const completedRecording = [...currentLapRecording.current];
-          setGhostData(completedRecording);
-          saveGhostLap(selectedTrack, completedRecording);
-        }
+      // Both a first crossing and a completed lap restart the recording. Hand
+      // off the old array rather than copying it, since it is replaced here.
+      const completedRecording = currentLapRecording.current;
+      currentLapRecording.current = [];
+      lastGhostRecordTime.current = now;
+      setGhostLapStartTime(now);
 
-        // Reset recording for next lap
-        lapStartTimeRef.current = now;
-        currentLapRecording.current = [];
-        lastGhostRecordTime.current = now;
-        setGhostLapStartTime(now);
+      if (event.type === "lap-started") return;
 
-        setLapTimes((prev) => [...prev, lapTime]);
-        setLastLapTime(lapTime);
-        setShowLastLap(true);
-        setTimeout(() => setShowLastLap(false), 3000);
-
-        setBoostUsedThisLap(false);
-        setLap((prev) => {
-          const newLap = prev + 1;
-          if (newLap > (totalLaps || 10)) {
-            setRaceFinished(true);
-            soundEngine.stopEngine();
-            soundEngine.setMasterVolume(0);
-          }
-          return newLap;
-        });
+      // Persist the ghost only for a new best lap with enough sampled frames.
+      if (event.isPersonalBest && completedRecording.length > 2) {
+        setGhostData(completedRecording);
+        saveGhostLap(selectedTrack, completedRecording);
       }
-      prevProgressRef.current = trackProgress;
+
+      setLapTimes((prev) => [...prev, event.lapTime]);
+      setLastLapTime(event.lapTime);
+      setShowLastLap(true);
+      setTimeout(() => setShowLastLap(false), 3000);
+
+      setBoostUsedThisLap(false);
+      setLap((prev) => {
+        const newLap = prev + 1;
+        if (newLap > (totalLapsRef.current || 10)) {
+          setRaceFinished(true);
+          soundEngine.stopEngine();
+          soundEngine.setMasterVolume(0);
+        }
+        return newLap;
+      });
     },
-    [totalLaps, firstLapCrossed, bestLapTime],
+    // Stable for the lifetime of a track: every value read on the hot path is a
+    // ref, so the memoized scene below is never invalidated mid-race.
+    [selectedTrack],
   );
 
-  const handlePositionUpdate = useCallback(
-    (id: string, position: THREE.Vector3) => {
-      setCarPositions((prev) => {
-        const newMap = new Map(prev);
-        newMap.set(id, position);
-        return newMap;
-      });
+  const handlePoseFrame = useCallback((currentSpeed: number) => {
+    soundEngine.updateEngine(currentSpeed);
+  }, []);
+
+  const handleHudRefresh = useCallback(
+    (currentSpeed: number, position: THREE.Vector3) => {
+      setDisplaySpeed(currentSpeed);
+      // A fresh Vector3 each refresh so React sees a changed value; at 20Hz
+      // this is 20 allocations/second rather than 60.
+      setDisplayPosition(position.clone());
     },
     [],
   );
 
   const handleRaceStart = useCallback(() => {
+    const now = performance.now();
     setRaceStarted(true);
-    lapStartTimeRef.current = performance.now();
-    raceStartTimeRef.current = performance.now();
+    lapTrackerRef.current = createLapTrackerState(now);
+    raceStartTimeRef.current = now;
   }, []);
 
   const handleSkidmarkUpdate = useCallback(
@@ -372,121 +431,108 @@ export const RacingGame = () => {
 
   const currentLap = Math.min(lap, totalLaps || 10);
 
+  const { environment: trackEnvironment, definition: trackDefinition } =
+    trackContextValue.configuration;
+  const isNightTrack = trackEnvironment.sky.inclination < 0.1;
+
+  // The scenery is by far the heaviest part of the tree — Track, the spectator
+  // instancing and every landmark in TrackObjects. Memoizing it on the track
+  // means a HUD refresh re-renders only the overlays, not hundreds of meshes.
+  const sceneryElement = useMemo(
+    () => (
+      <>
+        <Sky
+          distance={450000}
+          sunPosition={trackEnvironment.sky.sunPosition}
+          inclination={trackEnvironment.sky.inclination}
+          azimuth={trackEnvironment.sky.azimuth}
+          rayleigh={trackEnvironment.sky.rayleigh}
+          turbidity={trackEnvironment.sky.turbidity}
+          mieCoefficient={0.005}
+          mieDirectionalG={0.8}
+        />
+
+        {isNightTrack && (
+          <>
+            <Stars
+              radius={300}
+              depth={60}
+              count={3000}
+              factor={4}
+              saturation={0}
+              fade
+              speed={1.5}
+            />
+            {/* Moon */}
+            <mesh position={[-150, 180, -250]}>
+              <sphereGeometry args={[30, 32, 32]} />
+              <meshBasicMaterial color="#ffffee" />
+            </mesh>
+            <pointLight
+              position={[-150, 180, -250]}
+              color="#ccddff"
+              intensity={8}
+              distance={800}
+              decay={1}
+            />
+          </>
+        )}
+
+        <ambientLight
+          intensity={trackEnvironment.lighting.ambientIntensity}
+          color={trackEnvironment.lighting.ambientColor}
+        />
+        <directionalLight
+          position={trackEnvironment.lighting.directionalPosition}
+          intensity={trackEnvironment.lighting.directionalIntensity}
+          color={trackEnvironment.lighting.directionalColor}
+          castShadow
+          shadow-mapSize={[1024, 1024]}
+          shadow-camera-far={500}
+          shadow-camera-left={-250}
+          shadow-camera-right={250}
+          shadow-camera-top={250}
+          shadow-camera-bottom={-250}
+          shadow-bias={-0.003}
+        />
+        <hemisphereLight args={trackEnvironment.lighting.hemisphereColors} />
+
+        <Track width={trackDefinition.trackWidth} />
+        <TrackSpectators />
+        <SkidMarks ref={skidMarksRef} />
+      </>
+    ),
+    [trackEnvironment, trackDefinition, isNightTrack],
+  );
+
+  const activeControls = useMemo(
+    () =>
+      raceStarted && !raceFinished
+        ? controls
+        : { forward: false, backward: false, left: false, right: false, boost: false },
+    [raceStarted, raceFinished, controls],
+  );
+
   return (
     <TrackContext.Provider value={trackContextValue}>
       <div className="w-full h-screen bg-background relative">
         <Canvas shadows dpr={[1, 1.5]} performance={{ min: 0.5 }}>
-          <FollowCamera playerPos={playerPosition} playerRot={playerRotation} />
-
-          <Sky
-            distance={450000}
-            sunPosition={
-              trackContextValue.configuration.environment.sky.sunPosition
-            }
-            inclination={
-              trackContextValue.configuration.environment.sky.inclination
-            }
-            azimuth={trackContextValue.configuration.environment.sky.azimuth}
-            rayleigh={trackContextValue.configuration.environment.sky.rayleigh}
-            turbidity={
-              trackContextValue.configuration.environment.sky.turbidity
-            }
-            mieCoefficient={0.005}
-            mieDirectionalG={0.8}
+          <FollowCamera pose={playerPose} />
+          <PlayerPoseBridge
+            pose={playerPose}
+            onFrame={handlePoseFrame}
+            onThrottledRefresh={handleHudRefresh}
           />
 
-          {trackContextValue.configuration.environment.sky.inclination <
-            0.1 && (
-            <>
-              <Stars
-                radius={300}
-                depth={60}
-                count={3000}
-                factor={4}
-                saturation={0}
-                fade
-                speed={1.5}
-              />
-              {/* Moon */}
-              <mesh position={[-150, 180, -250]}>
-                <sphereGeometry args={[30, 32, 32]} />
-                <meshBasicMaterial color="#ffffee" />
-              </mesh>
-              <pointLight
-                position={[-150, 180, -250]}
-                color="#ccddff"
-                intensity={8}
-                distance={800}
-                decay={1}
-              />
-            </>
-          )}
-
-          <ambientLight
-            intensity={
-              trackContextValue.configuration.environment.lighting
-                .ambientIntensity
-            }
-            color={
-              trackContextValue.configuration.environment.lighting.ambientColor
-            }
-          />
-          <directionalLight
-            position={
-              trackContextValue.configuration.environment.lighting
-                .directionalPosition
-            }
-            intensity={
-              trackContextValue.configuration.environment.lighting
-                .directionalIntensity
-            }
-            color={
-              trackContextValue.configuration.environment.lighting
-                .directionalColor
-            }
-            castShadow
-            shadow-mapSize={[1024, 1024]}
-            shadow-camera-far={500}
-            shadow-camera-left={-250}
-            shadow-camera-right={250}
-            shadow-camera-top={250}
-            shadow-camera-bottom={-250}
-            shadow-bias={-0.003}
-          />
-          <hemisphereLight
-            args={
-              trackContextValue.configuration.environment.lighting
-                .hemisphereColors
-            }
-          />
-
-          <Track
-            width={trackContextValue.configuration.definition.trackWidth}
-          />
-          <TrackSpectators />
-          <SkidMarks ref={skidMarksRef} />
+          {sceneryElement}
 
           <Car
             id="player"
-            position={[0, 0, 0]}
             color={playerColor}
-            isPlayer
-            controls={
-              raceStarted && !raceFinished
-                ? controls
-                : {
-                    forward: false,
-                    backward: false,
-                    left: false,
-                    right: false,
-                    boost: false,
-                  }
-            }
+            controls={activeControls}
             onUpdate={handlePlayerUpdate}
-            onPositionUpdate={handlePositionUpdate}
             onSkidmarkUpdate={handleSkidmarkUpdate}
-            otherCars={carPositions}
-            trackWidth={trackContextValue.configuration.definition.trackWidth}
+            trackWidth={trackDefinition.trackWidth}
             raceStarted={raceStarted && !raceFinished}
           />
 
@@ -498,21 +544,6 @@ export const RacingGame = () => {
               color="#88ccff"
             />
           )}
-
-          {AI_COLORS.map((color, index) => (
-            <Car
-              key={index}
-              id={`ai-${index}`}
-              position={[0, 0, 0]}
-              color={color}
-              aiIndex={index}
-              onPositionUpdate={handlePositionUpdate}
-              otherCars={carPositions}
-              trackWidth={trackContextValue.configuration.definition.trackWidth}
-              raceStarted={raceStarted && !raceFinished}
-              playerProgress={playerProgress}
-            />
-          ))}
         </Canvas>
 
         {/* Lap selection screen */}
@@ -692,19 +723,14 @@ export const RacingGame = () => {
         )}
 
         <GameHUD
-          speed={speed}
+          speed={displaySpeed}
           lap={currentLap}
           totalLaps={totalLaps || 10}
           boostAvailable={!boostUsedThisLap}
           boostActive={boostActive}
         />
 
-        <Minimap
-          carPositions={carPositions}
-          playerPosition={playerPosition}
-          trackWidth={trackContextValue.configuration.definition.trackWidth}
-          playerColor={playerColor}
-        />
+        <Minimap playerPosition={displayPosition} playerColor={playerColor} />
 
         {/* Boost screen effect */}
         {boostActive && (
